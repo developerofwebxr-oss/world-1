@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark"><title>Kepta world</title>
+<style>
+ body{margin:0;font:15px/1.4 system-ui,sans-serif;background:Canvas;color:CanvasText}
+ canvas{display:block;width:100%;height:52vh;background:#8a9097;touch-action:none}
+ main{padding:12px 16px;max-width:60rem} h1{font-size:17px;margin:0 0 6px}
+ li{margin:0 0 10px;overflow-wrap:anywhere}.unverified{background:#ffd54f;color:#3e2a00;padding:1px 6px;border-radius:4px;margin-left:6px}.admit{color:light-dark(#2e7d32,#81c784)}.placeholder{color:light-dark(#7a5d00,#ffd54f)}.refuse{color:light-dark(#c62828,#ef9a9a)}
+ b{text-transform:uppercase;font-size:13px}pre{white-space:pre-wrap;font-size:13px;margin:6px 0}
+ button{font:inherit;padding:8px 14px;min-height:40px;border-radius:6px;border:1px solid #888;background:#2d5d8a;color:#fff;touch-action:manipulation}
+ button:disabled{opacity:.5} button:focus-visible{outline:2px solid #9cc3e6;outline-offset:2px}
+</style></head><body>
+<canvas id="view" aria-label="the items of this world on their stands"></canvas>
+<main><h1 id="name">Kepta world</h1><p><button id="vr" type="button" disabled>Enter VR</button></p>
+<p id="status" role="status">Loading…</p><ol id="list"></ol></main>
+<script type="module">
+// A Kepta world as static files only: deploy this folder as-is (GitHub Pages, any file server). No mint, no server.
+// world.json says which mint to ask (null here: none, so every item is decided as "not verified"), policy.json says
+// what this world admits, items.json lists the files in samples/. All paths are relative to this page.
+import { THREE, GLTFLoader, loadWorld, parse, validate } from './kit.js';
+const $ = (id) => document.getElementById(id);
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true }); renderer.xr.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8a9097);
+const camera = new THREE.PerspectiveCamera(50, 2, 0.05, 50); camera.position.set(0, 1.45, 0.5); camera.lookAt(0, 0.85, -1.6);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2.5), new THREE.GridHelper(8, 32, 0x666666, 0x777777));
+const stage = new THREE.Group(); stage.position.set(0, 0, -1.6); scene.add(stage); // in VR you start at the origin, facing it
+const fit = () => { const c = renderer.domElement; renderer.setSize(c.clientWidth, c.clientHeight, false); camera.aspect = c.clientWidth / c.clientHeight; camera.updateProjectionMatrix(); };
+addEventListener('resize', fit); fit(); renderer.setAnimationLoop(() => renderer.render(scene, camera));
+function label(lines, color, unverified) { // readable in VR: a canvas sprite under each item (part of the scene, so drawn in VR too)
+  const h = unverified ? 184 : 128, c = document.createElement('canvas'); c.width = 512; c.height = h; const g = c.getContext('2d');
+  g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(0, 0, 512, h); g.fillStyle = color; g.font = '700 52px system-ui,sans-serif'; g.fillText(lines[0].toUpperCase(), 14, 54);
+  g.fillStyle = '#222'; g.font = '30px system-ui,sans-serif'; g.fillText(lines[1].replace(/-2026-\d\d-\d\d$/, '').slice(0, 30), 14, 106);
+  // Ruling P7: an admitted item that no accepted mint verified says so on the item itself.
+  if (unverified) { g.fillStyle = '#ffd54f'; g.fillRect(0, 124, 512, 60); g.fillStyle = '#3e2a00'; g.font = '700 38px system-ui,sans-serif'; g.fillText('UNVERIFIED', 14, 168); }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c) })); s.scale.set(0.54, 0.54 * h / 512, 1); return s;
+}
+const COLORS = { admit: '#2e7d32', placeholder: '#7a5d00', refuse: '#c62828' };
+const world = await loadWorld('./world.json', { validate });
+const names = await (await fetch('./items.json')).json();
+$('name').textContent = world.config.name;
+const results = [];
+for (const [i, n] of names.entries()) {
+  const bytes = new Uint8Array(await (await fetch('./samples/' + n)).arrayBuffer());
+  const r = await world.admit(bytes); results.push({ name: n, decision: r.decision });
+  const unverified = r.decision !== 'refuse' && !r.issued; // ruling P7
+  results[results.length - 1].unverified = unverified;
+  const li = document.createElement('li'); li.innerHTML = `<b class="${r.decision}"></b>${unverified ? '<b class="unverified">unverified</b>' : ''} <span translate="no"></span><pre></pre>`;
+  li.querySelector('b').textContent = r.decision; li.querySelector('span').textContent = n; li.querySelector('pre').textContent = [...r.reasons, ...r.verified, r.notProven].join('\n'); $('list').append(li);
+  const slot = new THREE.Group(); slot.position.set(-0.9 + 0.6 * (i % 4), 1.0, -Math.floor(i / 4) * 1.0); stage.add(slot);
+  slot.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.8, 24), new THREE.MeshStandardMaterial({ color: 0x6f747a })).translateY(-0.6));
+  slot.add(label([r.decision, n.replace(/\.public\.glb$|\.glb$/, '')], COLORS[r.decision], unverified).translateY(-0.32).translateZ(0.16));
+  if (r.decision === 'admit') {
+    const g = (await new GLTFLoader().parseAsync(parse(bytes).asset.slice().buffer, '')).scene, s = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3());
+    g.scale.setScalar(r.size.shown / (Math.max(s.x, s.y, s.z) || 1)); g.position.y = -0.1; slot.add(g);
+  } else if (r.decision === 'placeholder') slot.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshStandardMaterial({ color: 0xbdbdbd })).translateY(-0.08));
+}
+$('status').textContent = world.mint === 'reachable' ? `Items are checked against ${world.config.mint}${world.logKey === false ? ' (WARNING: its receipt-log key is not the one in world.json)' : ''}.` : world.mint === 'none' ? 'No mint is configured: every item is shown as not verified, and this world\'s policy decides on what each item declares.' : `The mint could not be used (${world.mint}): every item is decided as not verified.`;
+// VR, as in the demo worlds: the same scene, entered from the button; leaving restores the flat view.
+const vrOk = !!(navigator.xr && isSecureContext && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false));
+$('vr').disabled = !vrOk; $('vr').title = vrOk ? '' : isSecureContext ? 'This device has no VR mode' : 'VR needs an https address';
+$('vr').addEventListener('click', async () => {
+  if (renderer.xr.isPresenting) return renderer.xr.getSession().end();
+  try {
+    const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
+    renderer.xr.setReferenceSpaceType('local-floor');
+    s.addEventListener('end', () => { camera.position.set(0, 1.45, 0.5); camera.lookAt(0, 0.85, -1.6); fit(); $('vr').textContent = 'Enter VR'; });
+    await renderer.xr.setSession(s); $('vr').textContent = 'Exit VR';
+  } catch (e) { $('status').textContent = 'Could not enter VR: ' + e.message; }
+});
+window.kitPages = { mint: world.mint, logKey: world.logKey, results, vr: vrOk };
+</script></body></html>

@@ -1,0 +1,24 @@
+{
+ "version": 0,
+ "name": "Kepta world",
+ "mints": [],
+ "kinds": {
+  "keepsake": "admit",
+  "prop": "admit",
+  "vehicle": "placeholder",
+  "handheld": "refuse"
+ },
+ "tags": {},
+ "otherwise": "refuse",
+ "undeclared": "refuse",
+ "unverified": "placeholder",
+ "size": {
+  "min": 0.05,
+  "max": 1
+ },
+ "effects": {
+  "fire": "none",
+  "use": "none"
+ },
+ "rulebooks": []
+}

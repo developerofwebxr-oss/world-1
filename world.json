@@ -1,0 +1,9 @@
+{
+ "version": 0,
+ "name": "Kepta world",
+ "mint": "https://k1.satrium.xyz/v1/nft",
+ "app": "https://k1.satrium.xyz",
+ "keyset": "0323789c0068785ce8968c6fd089239615c134d1970c59b6c27c804d6daf216209",
+ "logKey": "fa330d0321fb2e0804a25de34cef02d531d537f972a1bd02ee44f6a57e091db1",
+ "policy": "policy.json"
+}
