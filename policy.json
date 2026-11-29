@@ -2,23 +2,12 @@
  "version": 0,
  "name": "Kepta world",
  "mints": [],
- "kinds": {
-  "keepsake": "admit",
-  "prop": "admit",
-  "vehicle": "placeholder",
-  "handheld": "refuse"
- },
- "tags": {},
+ "kinds": { "keepsake": "admit", "prop": "admit", "companion": "admit", "handheld": "admit", "wearable": "admit", "vehicle": "admit", "card": "refuse" },
+ "tags": { "toy": "admit" },
  "otherwise": "refuse",
  "undeclared": "refuse",
  "unverified": "placeholder",
- "size": {
-  "min": 0.05,
-  "max": 1
- },
- "effects": {
-  "fire": "none",
-  "use": "none"
- },
+ "size": { "min": 0.01, "max": 1 },
+ "effects": { "fire": "none", "use": "none" },
  "rulebooks": []
 }
