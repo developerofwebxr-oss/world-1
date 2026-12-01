@@ -22,7 +22,7 @@
 <div class="row"><button id="vr" type="button" hidden>Enter VR</button><button id="next" type="button" hidden>Inspect next item</button>
 <button id="more" type="button" aria-expanded="false" hidden>More</button><button id="close" type="button" hidden>Close badge</button>
 <button id="motion" type="button" hidden>Pause motion</button>
-<label class="file" id="bringbox" hidden>Bring your own item<input id="bring" name="item-file" type="file" accept=".glb,model/gltf-binary" aria-describedby="bringnote"></label></div>
+<label class="file" id="bringbox" hidden>Bring your own item<input id="bring" name="item-file" type="file" accept=".glb,model/gltf-binary" aria-describedby="bringnote" disabled></label></div>
 <p id="bringnote" class="note" hidden></p><div id="said" class="sr" aria-live="polite"></div><ol id="debug" hidden></ol></main>
 <script type="module">
 // A Kepta world as static files only: deploy this folder as-is (GitHub Pages, any file server).
@@ -32,7 +32,7 @@
 // placeholder item is this world's stand-in; a refused item is not there at all; nothing is written in the scene; a
 // badge appears only when someone inspects an item, in two levels; diagnostics only with ?debug=1 or "debug": true.
 // "Bring your own item" runs a visitor's public file through the same loader and policy. The file never leaves the
-// page. Verifying it asks the mint about its fingerprint (GET /asset/<hash>), as for every other item.
+// page. Verifying it asks the mint at most about its fingerprint (GET /asset/<hash>), as for every other item.
 // This page shows every rule at once. Your world should use one or two items instead (README, "Use, don't exhibit").
 import { THREE, GLTFLoader, LIMITS, loadWorld, parse, validate, present, badge, debugOn, diagnose, standInMesh, badgeSprite } from './kit.js';
 const $ = (id) => document.getElementById(id), still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -162,20 +162,21 @@ async function bring(file) {
   count(said); controls(); return { ...outcome, said };
 }
 let bringing = null;
-$('bring').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) bringing = bring(f); });
+$('bring').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f && !e.target.disabled) bringing = bring(f); });
 
 try {
   world = await loadWorld('./world.json', { validate });
   debug = debugOn({ search: location.search, config: world.config });
   const names = await (await fetch('./items.json')).json(); listed = names.length;
   $('name').textContent = document.title = world.config.name;
+  let slot = 0;                                                          // the world's own places; a brought item never takes one
   for (const n of names) {
     const bytes = new Uint8Array(await (await fetch('./samples/' + n)).arrayBuffer()), made = await consider(bytes, n);
-    results.push(made.result); const slot = shown.length;
-    if (made.p) put(made, n, -1.65 + 1.1 * (slot % 4), -Math.floor(slot / 4) * 1.4);
+    results.push(made.result);
+    if (made.p) { put(made, n, -1.65 + 1.1 * (slot % 4), -Math.floor(slot / 4) * 1.4); slot++; }
   }
-  count(); controls(); $('debug').hidden = !debug; $('bringbox').hidden = $('bringnote').hidden = false;
-  $('bringnote').textContent = 'Your file stays on this device.' + (world.mint === 'reachable' ? ' To check the item, this world sends its mint only a fingerprint of the file.' : '');
+  count(); controls(); $('debug').hidden = !debug; $('bringbox').hidden = $('bringnote').hidden = $('bring').disabled = false;
+  $('bringnote').textContent = 'Your file stays on this device.' + (world.mint === 'reachable' ? ' To check the item, this world sends its mint at most a fingerprint of the file.' : '');
   if (debug) console.info(`[world] mint ${world.mint}${world.logKey === false ? ', log key does NOT match world.json' : ''}`);
 } catch (e) {
   $('status').textContent = 'This world couldn’t load. Check your connection, then reload the page.'; console.error(e);
