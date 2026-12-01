@@ -1,25 +1,25 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light dark"><meta name="theme-color" content="#8a9097">
+<meta name="color-scheme" content="light dark"><meta name="theme-color" content="#d7e4e2">
 <title>Kepta world</title><link rel="icon" href="data:,">
 <style>
  :root{--line:light-dark(#767b80,#858b91);--note:light-dark(#4d5358,#b3b9bf);--hover:light-dark(#e9edf1,#272d33);--blue:#2d5d8a;--blue-hover:#244c71;--focus:light-dark(#1f5f9c,#9cc3e6)}
  body{margin:0;font:16px/1.45 system-ui,sans-serif;background:Canvas;color:CanvasText;-webkit-tap-highlight-color:transparent}
  ::selection{background:var(--blue);color:#fff}
- canvas{display:block;width:100%;height:62vh;height:62dvh;min-height:260px;background:#8a9097;touch-action:manipulation;cursor:pointer}
+ canvas{display:block;width:100%;height:62vh;height:62dvh;min-height:260px;background:#d7e4e2;touch-action:manipulation;cursor:pointer}
  main{max-width:60rem;padding:16px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
  h1{font-size:18px;line-height:1.3;margin:0 0 4px;text-wrap:balance} h1,p,#debug{overflow-wrap:anywhere}
  p{margin:0;max-width:65ch} .row{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 8px} .note{font-size:14px;color:var(--note)}
  button,.file{font:inherit;box-sizing:border-box;display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:transparent;color:CanvasText;cursor:pointer;touch-action:manipulation}
  button:hover,.file:hover{background:var(--hover)} button:active,.file:active{border-color:CanvasText}
- #vr{background:var(--blue);border-color:var(--blue);color:#fff} #vr:hover{background:var(--blue-hover)}
+ #vr,#fire{background:var(--blue);border-color:var(--blue);color:#fff} #vr:hover,#fire:hover{background:var(--blue-hover)}
  button:focus-visible,.file:focus-within{outline:2px solid var(--focus);outline-offset:2px} [hidden]{display:none!important}
  .file{position:relative} .file input,.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  #debug{font-size:14px;padding-left:24px} #debug li{margin:0 0 8px} #debug pre{white-space:pre-wrap;margin:4px 0}
 </style></head><body>
-<canvas id="view" role="img" aria-label="This world’s items. Use “Inspect next item” below, or tap or click one, to see its badge."></canvas>
+<canvas id="view" role="img" aria-label="A courtyard with a figure, a bell and this world’s items. Use “Inspect next item” below, or tap or click an item, to see its badge."></canvas>
 <main><h1 id="name" translate="no">Kepta world</h1><p id="status" role="status">Loading…</p>
-<div class="row"><button id="vr" type="button" hidden>Enter VR</button><button id="next" type="button" hidden>Inspect next item</button>
+<div class="row"><button id="fire" type="button" hidden>Fire a dart</button><button id="vr" type="button" hidden>Enter VR</button><button id="next" type="button" hidden>Inspect next item</button>
 <button id="more" type="button" aria-expanded="false" hidden>More</button><button id="close" type="button" hidden>Close badge</button>
 <button id="motion" type="button" hidden>Pause motion</button>
 <label class="file" id="bringbox" hidden>Bring your own item<input id="bring" name="item-file" type="file" accept=".glb,model/gltf-binary" aria-describedby="bringnote" disabled></label></div>
@@ -33,39 +33,44 @@
 // badge appears only when someone inspects an item, in two levels; diagnostics only with ?debug=1 or "debug": true.
 // "Bring your own item" runs a visitor's public file through the same loader and policy. The file never leaves the
 // page. Verifying it asks the mint at most about its fingerprint (GET /asset/<hash>), as for every other item.
-// This page shows every rule at once. Your world should use one or two items instead (README, "Use, don't exhibit").
-import { THREE, GLTFLoader, LIMITS, loadWorld, parse, validate, present, badge, debugOn, diagnose, standInMesh, badgeSprite } from './kit.js';
+// Items are USED, not exhibited (README, "Use, don't exhibit"): a figure holds the handheld by its grip and fires along
+// its muzzle, wears the wearable by its attach point and carries the prop by its handle; one keepsake is on display. Each
+// is found by its KIND and its POINTS, never by its file name. A stand-in has no points, so it is never held or worn: it
+// is set down nearby at its declared size, and whatever needs the real item is off. All the rest is in scenery.js.
+import { THREE, GLTFLoader, LIMITS, loadWorld, parse, validate, present, badge, debugOn, diagnose, standInMesh, badgeSprite, requestAdapt, resizeWithin } from './kit.js';
+import { buildScenery } from './scenery.js';
 const $ = (id) => document.getElementById(id), still = matchMedia('(prefers-reduced-motion: reduce)');
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true }); renderer.xr.enabled = true; renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8a9097);
-const camera = new THREE.PerspectiveCamera(50, 2, 0.02, 50);
-const HOME = { pos: new THREE.Vector3(0, 2.1, 1.6), look: new THREE.Vector3(0, 0.95, -2.6) };
+renderer.toneMapping = THREE.NeutralToneMapping; // keeps the items' own colours
+const scene = new THREE.Scene(), yard = buildScenery(THREE); yard.root.position.z = -3; scene.add(yard.root); // in VR you start at the origin, facing it
+scene.background = new THREE.Color(yard.haze); scene.fog = new THREE.Fog(yard.haze, 9, 21); scene.updateMatrixWorld(true);
+const FOV = 34, camera = new THREE.PerspectiveCamera(FOV, 2, 0.02, 80);
+const HOME = { pos: new THREE.Vector3(0.15, 1.75, 1.6), look: new THREE.Vector3(0.15, 0.92, -2.9) };
 const view = { pos: HOME.pos.clone(), look: HOME.look.clone() }, look = HOME.look.clone(); // where the flat camera is heading
 camera.position.copy(HOME.pos); camera.lookAt(look);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2.2), new THREE.GridHelper(8, 32, 0x666666, 0x777777));
-const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(1.5, 3, 2); scene.add(sun);
-const stage = new THREE.Group(); stage.position.set(0, 0, -2.2); scene.add(stage); // in VR you start at the origin, facing it
 const fit = () => {
   const c = renderer.domElement; if (renderer.xr.isPresenting) return;
   renderer.setSize(c.clientWidth, c.clientHeight, false); camera.aspect = c.clientWidth / c.clientHeight;
-  HOME.pos.z = 1.6 + Math.max(0, 1.6 - camera.aspect) * 2.6; if (!open) { view.pos.copy(HOME.pos); view.look.copy(HOME.look); } // narrow screens: step back
+  HOME.pos.z = -2.6 + Math.max(5.4, 2.2 / (Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * camera.aspect)); // narrow screens: step back
+  if (!open) { view.pos.copy(HOME.pos); view.look.copy(HOME.look); }
   camera.updateProjectionMatrix();
 };
 let open = null, cursor = -1, playing = !still.matches, last = null;
 addEventListener('resize', fit); fit(); camera.position.copy(view.pos);
 renderer.setAnimationLoop((t) => {
   const dt = last === null ? 0 : Math.min((t - last) / 1000, 0.1); last = t;
-  if (playing) for (const it of shown) it.mixer?.update(dt);
+  for (const it of shown) { if (it.idle) it.idle.paused = !playing; it.mixer?.update(dt); }
+  yard.bell.update(dt); flyDarts(dt);                                    // after the mixers: points have moved by now
   if (!renderer.xr.isPresenting) { const k = still.matches ? 1 : 1 - Math.exp(-dt * 6); camera.position.lerp(view.pos, k); look.lerp(view.look, k); camera.lookAt(look); }
   renderer.render(scene, camera);
 });
 
 // This world's badge style: style tokens only. The words and the state come from the loader, never from the world.
 const BADGE_STYLE = { font: 'system-ui, sans-serif', fg: '#1b1b1b', bg: '#f6f4ef', accent: '#2d5d8a', size: 0.4 };
-const shown = [], results = []; let world = null, debug = false, listed = 0, brought = null, picks = 0;
+const shown = [], results = [], darts = []; let world = null, debug = false, listed = 0, brought = null, picks = 0;
 const dispose = (root) => root.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat().filter(Boolean)) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose(); } });
 const count = (extra = '') => { const here = shown.length, gone = listed - shown.filter((s) => !s.mine).length; $('status').textContent = `${here} ${here === 1 ? 'item is' : 'items are'} here${gone > 0 ? `, ${gone} not shown` : ''}.${extra ? ' ' + extra : ''}`; };
-const controls = () => { $('next').hidden = !shown.length; $('motion').hidden = !shown.some((s) => s.mixer); $('motion').textContent = playing ? 'Pause motion' : 'Play motion'; };
+const controls = () => { $('next').hidden = !shown.length; $('motion').hidden = !shown.some((s) => s.idle); $('fire').hidden = !held; $('motion').textContent = playing ? 'Pause motion' : 'Play motion'; };
 
 /** One file through the loader, this world's policy and present(). Returns what to draw; draws nothing itself. */
 async function consider(bytes, name) {
@@ -73,43 +78,135 @@ async function consider(bytes, name) {
   const result = { name, decision: d.decision, issued: d.issued === true, render: p ? p.render : null, printed };
   if (debug) { const li = document.createElement('li'), what = document.createElement('span'), why = document.createElement('pre'); what.translate = false; what.textContent = `${name}: ${d.decision}${p ? ' → ' + p.render : ' → not shown'}`; why.textContent = [...d.reasons, ...d.verified].join('\n'); li.append(what, why); $('debug').append(li); }
   if (!p) return { d, p, result };                                      // refused: simply not there
-  let obj, mixer = null;
+  let obj, gltf = null, scale = 1;
   if (p.render === 'item') {                                            // verified: the item itself, at the size present() gives
-    const g = await new GLTFLoader().parseAsync(parse(bytes).asset.slice().buffer, '');
-    obj = g.scene; const s = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
-    obj.scale.setScalar(p.size / (Math.max(s.x, s.y, s.z) || 1));
-    const idle = g.animations.find((a) => a.name === 'idle');           // a world may play the item's own clips
-    if (idle) { mixer = new THREE.AnimationMixer(obj); mixer.clipAction(idle).play(); }
+    gltf = await new GLTFLoader().parseAsync(parse(bytes).asset.slice().buffer, '');
+    obj = gltf.scene; const s = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
+    scale = p.size / (Math.max(s.x, s.y, s.z) || 1); obj.scale.setScalar(scale);
   } else obj = standInMesh(THREE, p);                                   // unverified or placeholder: this world's stand-in
-  return { d, p, result, obj, mixer };
+  return { d, p, result, obj, gltf, scale };
 }
-function put({ d, obj, mixer }, name, x, z, mine = false) {
-  const holder = new THREE.Group(); holder.position.set(x, 0, z); stage.add(holder);
-  holder.add(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.9, 32), new THREE.MeshStandardMaterial({ color: 0x6f747a, roughness: 0.8 })).translateY(0.45));
-  const box = new THREE.Box3().setFromObject(obj), mid = box.getCenter(new THREE.Vector3());
-  obj.position.x -= mid.x; obj.position.y += 0.9 - box.min.y; obj.position.z -= mid.z; holder.add(obj);
-  const it = { name, decision: d, holder, obj, mixer, badge: null, more: false, mine }; shown.push(it); return it;
+
+// ---- points (README, "Use, don't exhibit"): the same three functions ----
+async function findPoint(gltf, name) {
+  const i = (gltf.parser.json.nodes ?? []).findIndex((n) => n.name === name && n.mesh === undefined && n.camera === undefined && n.skin === undefined);
+  return i < 0 ? null : gltf.parser.getDependency('node', i);
 }
+function placeBy(model, point, target, scale) {
+  model.removeFromParent(); model.position.set(0, 0, 0); model.quaternion.identity(); model.scale.setScalar(1);
+  model.updateMatrixWorld(true);
+  const at = new THREE.Vector3(), turn = new THREE.Quaternion();
+  point.matrixWorld.decompose(at, turn, new THREE.Vector3());
+  model.quaternion.copy(turn).invert(); model.scale.setScalar(scale);
+  model.position.copy(at).multiplyScalar(-scale).applyQuaternion(model.quaternion);
+  target.add(model);
+}
+function readPoint(point, pos, turn) {
+  point.updateWorldMatrix(true, false); point.matrixWorld.decompose(pos, turn, new THREE.Vector3());
+}
+
+// ---- what each kind is for in this world: which point goes on which target ----
+const USES = { handheld: ['grip', 'hand'], wearable: ['attach', 'headTop'], prop: ['handle', 'carryHand'] };
+const taken = new Set(); let extra = 0, held = null;
+/** World matrices all up to date. A rigged mesh also needs updateMatrixWorld: updateWorldMatrix leaves its skin behind. */
+const fresh = (model) => { model.updateWorldMatrix(true, false); model.updateMatrixWorld(true); };
+/** How far the item's point is from its target, whether their axes agree, and how far the item itself has slipped there.
+ *  The last is measured on the visible part nearest the point: a clip can move the model and leave its points behind. */
+function measure({ model, point, target, mark }) {
+  const a = [new THREE.Vector3(), new THREE.Quaternion()], b = [new THREE.Vector3(), new THREE.Quaternion()], axis = (v, q) => v.applyQuaternion(q);
+  fresh(model); readPoint(point, ...a); readPoint(target, ...b);
+  const now = target.worldToLocal(mark.mesh.getVertexPosition(mark.index, new THREE.Vector3()).applyMatrix4(mark.mesh.matrixWorld));
+  return { off: a[0].distanceTo(b[0]), z: axis(new THREE.Vector3(0, 0, 1), a[1]).dot(axis(new THREE.Vector3(0, 0, 1), b[1])), y: axis(new THREE.Vector3(0, 1, 0), a[1]).dot(axis(new THREE.Vector3(0, 1, 0), b[1])), slip: mark.rest ? now.distanceTo(mark.rest) : 0, now };
+}
+function nearestMark(model, target) {
+  const want = target.getWorldPosition(new THREE.Vector3()), v = new THREE.Vector3(); let best = { d: Infinity };
+  fresh(model);
+  model.traverse((o) => { if (o.isMesh) for (let i = 0; i < o.geometry.attributes.position.count; i++) { const d = o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).distanceTo(want); if (d < best.d) best = { d, mesh: o, index: i }; } });
+  return { mesh: best.mesh, index: best.index, rest: null };
+}
+/** An item's own clip, or null when the item lacks it, or when the clip would pull the item out of the hand or off the head. */
+function safeClip(it, name) {
+  const clip = it.gltf?.animations.find((a) => a.name === name); if (!clip) return null;
+  if (!it.use) return clip;
+  const test = new THREE.AnimationMixer(it.obj), action = test.clipAction(clip).play(); let worst = 0;
+  for (let k = 0; k <= 24; k++) { test.setTime((clip.duration * k) / 24.001); const m = measure(it.use); worst = Math.max(worst, m.off, m.slip); }
+  action.stop(); test.uncacheRoot(it.obj);
+  return worst < 0.005 ? clip : null;
+}
+function setDown(it, spot) {                                            // its middle on the spot, standing on its underside
+  spot.add(it.obj); it.obj.position.set(0, 0, 0); it.obj.quaternion.identity(); spot.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(it.obj), mid = box.getCenter(new THREE.Vector3()); mid.y = box.min.y; it.obj.position.sub(spot.worldToLocal(mid));
+}
+async function settle({ d, p, obj, gltf, scale }, name, mine = false) {
+  const it = { name, decision: d, obj, gltf, mixer: null, idle: null, use: null, badge: null, more: false, mine };
+  const kind = d.declaration?.kind, real = p.render === 'item', [pointName, at] = USES[kind] ?? [];
+  const point = !mine && real && at && !taken.has(at) ? await findPoint(gltf, pointName) : null;
+  if (point) {                                                          // used: by its own point, on this world's target
+    taken.add(at); const target = yard.at[at]; placeBy(obj, point, target, scale);
+    it.use = { model: obj, pointName, at, point, target, mark: nearestMark(obj, target) }; it.use.mark.rest = measure(it.use).now;
+  } else if (mine) setDown(it, yard.down.visitor);
+  else {                                                                // set down: stand-ins, keepsakes, vehicles, and items without the point
+    if (real && kind === 'keepsake' && requestAdapt(d, { scale: 2 }).ok) { // one small keepsake on display: larger, if its maker allows it
+      obj.scale.multiplyScalar(resizeWithin(2 * d.declaration.size, world.policy.size, d) / p.size);
+    }
+    const spot = yard.down[kind];
+    if (spot && !taken.has('down:' + kind)) { taken.add('down:' + kind); setDown(it, spot); } else setDown(it, yard.down.more[extra++ % yard.down.more.length]);
+  }
+  const idle = real && safeClip(it, 'idle');
+  if (idle) { it.mixer = new THREE.AnimationMixer(obj); it.idle = it.mixer.clipAction(idle).play(); }
+  // Firing needs a real item held by its grip, a muzzle, and this world's effect. A hat gets effects.fire too: look at `from`.
+  const f = d.effects?.fire;
+  if (it.use?.at === 'hand' && f?.from === 'muzzle' && f.effect === 'foam-dart') {
+    it.muzzle = await findPoint(gltf, 'muzzle'); it.fireClip = safeClip(it, 'fire');
+    if (it.muzzle) { held = it; it.mixer ??= new THREE.AnimationMixer(obj); it.mixer.addEventListener('finished', () => it.idle?.reset().play()); }
+  }
+  return it;
+}
+
+// ---- firing: the item gives the place, the direction and its clip. The darts and the bell are this world's ----
+const DART = { speed: 6, drop: 1.6, max: 8 }, body = new THREE.CapsuleGeometry(0.013, 0.075, 4, 12).rotateX(Math.PI / 2), tip = new THREE.SphereGeometry(0.017, 14, 10).translate(0, 0, 0.045);
+const foam = new THREE.MeshStandardMaterial({ color: 0xff8a1f, roughness: 0.9 }), rubber = new THREE.MeshStandardMaterial({ color: 0x24506b, roughness: 0.7 }), FORWARD = new THREE.Vector3(0, 0, 1);
+function fire() {
+  if (!held) return null;
+  const pos = new THREE.Vector3(), turn = new THREE.Quaternion(); readPoint(held.muzzle, pos, turn); // where the muzzle is NOW
+  const dir = FORWARD.clone().applyQuaternion(turn), dart = darts.length < DART.max ? { obj: new THREE.Group() } : darts.shift();
+  if (!dart.obj.children.length) dart.obj.add(new THREE.Mesh(body, foam), new THREE.Mesh(tip, rubber));
+  dart.obj.position.copy(pos).addScaledVector(dir, 0.06); dart.obj.quaternion.copy(turn); scene.add(dart.obj);
+  dart.v = dir.clone().multiplyScalar(DART.speed); dart.flying = true; dart.hit = false; darts.push(dart);
+  if (still.matches) { for (let k = 0; k < 600 && dart.flying; k++) step(dart, 1 / 240, true); } // reduced motion: straight to where it ends
+  else if (held.fireClip) { held.idle?.stop(); const a = held.mixer.clipAction(held.fireClip); a.setLoop(THREE.LoopOnce); a.reset().play(); }
+  return { start: pos.toArray(), direction: dir.toArray() };
+}
+let rings = 0, misses = 0; const times = (n) => `${n} ${n === 1 ? 'time' : 'times'}`; // a changing number, so a screen reader says each one
+function step(dart, dt, quiet = false) {
+  const p = dart.obj.position; dart.v.y -= DART.drop * (dart.hit ? 5 : 1) * dt; p.addScaledVector(dart.v, dt);
+  if (!dart.hit && yard.bell.hit(p)) { dart.hit = true; dart.v.multiplyScalar(-0.14); if (!quiet) yard.bell.ring(); count(`The bell has rung ${times(++rings)}.`); }
+  if (p.y < 0.018) { p.y = 0.018; dart.flying = false; if (!dart.hit) count(`A dart has missed the bell ${times(++misses)}.`); dart.v.y = 0; }
+  if (!dart.hit || !dart.flying) { const dir = dart.v.clone(); if (dart.hit) dir.negate(); if (dir.lengthSq() > 1e-6) dart.obj.quaternion.setFromUnitVectors(FORWARD, dir.normalize()); }
+}
+function flyDarts(dt) { for (const dart of darts) if (dart.flying) for (let k = 0; k < 4 && dart.flying; k++) step(dart, dt / 4); }
+$('fire').addEventListener('click', () => { closeBadge(); fire(); }); // step back first, so the bell is in view
 
 // Inspect: a badge only when someone asks, for one item at a time. "More" opens its second level; asking again closes it.
 function closeBadge() {
   if (!open) return;
-  open.holder.remove(open.badge); open.badge.material.map.dispose(); open.badge.material.dispose(); open.badge = null; open.more = false; open = null;
+  scene.remove(open.badge); open.badge.material.map.dispose(); open.badge.material.dispose(); open.badge = null; open.more = false; open = null;
   const focused = document.activeElement; $('said').textContent = '';
   if (focused === $('more') || focused === $('close')) $('next').focus();
   $('more').hidden = $('close').hidden = true; view.pos.copy(HOME.pos); view.look.copy(HOME.look);
 }
 function drawBadge(card) {
   const it = open;
-  if (it.badge) { it.holder.remove(it.badge); it.badge.material.map.dispose(); it.badge.material.dispose(); }
-  it.badge = badgeSprite(THREE, card, document, { more: it.more });
-  const box = new THREE.Box3().setFromObject(it.obj), w = it.badge.scale.x, h = it.badge.scale.y;
-  const at = it.holder.worldToLocal(new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y + 0.05 + h / 2, box.max.z + 0.02));
-  it.badge.position.copy(at); it.holder.add(it.badge);
+  if (it.badge) { scene.remove(it.badge); it.badge.material.map.dispose(); it.badge.material.dispose(); }
+  it.badge = badgeSprite(THREE, card, document, { more: it.more }); it.badge.material.toneMapped = it.badge.material.fog = false;
+  const box = new THREE.Box3().setFromObject(it.obj), w = it.badge.scale.x, h = it.badge.scale.y, mid = box.getCenter(new THREE.Vector3());
+  const beside = it.use?.at === 'carryHand';                             // above the item; beside it when the figure is above it
+  if (beside) it.badge.position.set(box.min.x - 0.05 - w / 2, mid.y, box.max.z + 0.02); else it.badge.position.set(mid.x, box.max.y + 0.05 + h / 2, box.max.z + 0.02);
+  scene.add(it.badge);
   $('more').hidden = !card.more.length; $('more').textContent = it.more ? 'Less' : 'More'; $('more').setAttribute('aria-expanded', String(it.more)); $('close').hidden = false;
   $('said').textContent = [...card.lines, ...(it.more ? card.more : [])].join('. ');
-  it.badge.getWorldPosition(view.look); view.look.y -= 0.08;             // flat view: close enough to read all of it, and see the item's top
-  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), far = Math.max(0.7, (w * 0.6) / (half * camera.aspect), ((h + 0.16) * 0.6) / half);
+  view.look.copy(it.badge.position); const wide = beside ? w + 0.3 : w; if (beside) view.look.x += 0.15; else view.look.y -= 0.08; // flat view: read all of it, and see the item
+  const half = Math.tan(THREE.MathUtils.degToRad(FOV / 2)), far = Math.max(0.8, (wide * 0.6) / (half * camera.aspect), ((h + 0.16) * 0.6) / half);
   view.pos.set(view.look.x, view.look.y + 0.04, view.look.z + far);
 }
 function inspect(i) {
@@ -135,14 +232,15 @@ $('next').addEventListener('click', () => { if (shown.length) { const n = (curso
 $('more').addEventListener('click', toggleMore); $('close').addEventListener('click', closeBadge);
 addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBadge(); });
 $('motion').addEventListener('click', () => { playing = !playing; controls(); });
-// In VR: point a controller at an item, or at its badge for More, and pull the trigger.
+// In VR: point a controller at an item, or at its badge for More, and pull the trigger. Squeeze either one to fire.
 for (const k of [0, 1]) {
   const c = renderer.xr.getController(k); scene.add(c);
   c.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -3)]), new THREE.LineBasicMaterial({ color: 0xffffff })));
+  c.addEventListener('squeeze', fire);
   c.addEventListener('select', () => { ray.ray.origin.setFromMatrixPosition(c.matrixWorld); ray.ray.direction.set(0, 0, -1).transformDirection(c.matrixWorld); point(); });
 }
 
-// Bring your own item: one at a time, on its own stand in front. It is decided and drawn exactly as the others are.
+// Bring your own item: one at a time, on the mat in front. It is decided and drawn exactly as the others are.
 async function bring(file) {
   const turn = ++picks, MB = 1024 * 1024; let said, outcome = { name: file.name, decision: null, render: null };
   $('status').textContent = 'Checking your item…';
@@ -152,11 +250,11 @@ async function bring(file) {
       const made = await consider(new Uint8Array(await file.arrayBuffer()), file.name);
       if (turn !== picks) { if (made.obj) dispose(made.obj); return null; }  // a newer file was chosen meanwhile
       outcome = { ...made.result, carries: made.d.carries ?? null };
-      if (brought) { if (open === brought) closeBadge(); shown.splice(shown.indexOf(brought), 1); stage.remove(brought.holder); dispose(brought.holder); brought = null; cursor = -1; }
-      if (made.p) brought = put(made, file.name, 0, 1.1, true);
+      if (brought) { if (open === brought) closeBadge(); shown.splice(shown.indexOf(brought), 1); brought.mixer?.stopAllAction(); brought.obj.removeFromParent(); dispose(brought.obj); brought = null; cursor = -1; }
+      if (made.p) { brought = await settle(made, file.name, true); shown.push(brought); }
       said = outcome.carries ? 'That file can be used to claim its item, so this world did not open it. Keep it private. In your pocket, choose “Download public file” and bring that one.'
         : !made.p ? 'This world doesn’t show the item you brought. Try another public item file.'
-          : made.p.render === 'item' ? 'Your item is here, in front.' : 'Your item is here as a stand-in, in front: this world doesn’t show it as itself.';
+          : made.p.render === 'item' ? 'Your item is here, on the mat.' : 'Your item is here as a stand-in, on the mat: this world doesn’t show it as itself.';
     }
   } catch (e) { if (turn !== picks) return null; said = 'That file couldn’t be opened. Choose a public item file (.glb).'; outcome.error = true; }
   count(said); controls(); return { ...outcome, said };
@@ -169,11 +267,10 @@ try {
   debug = debugOn({ search: location.search, config: world.config });
   const names = await (await fetch('./items.json')).json(); listed = names.length;
   $('name').textContent = document.title = world.config.name;
-  let slot = 0;                                                          // the world's own places; a brought item never takes one
   for (const n of names) {
     const bytes = new Uint8Array(await (await fetch('./samples/' + n)).arrayBuffer()), made = await consider(bytes, n);
     results.push(made.result);
-    if (made.p) { put(made, n, -1.65 + 1.1 * (slot % 4), -Math.floor(slot / 4) * 1.4); slot++; }
+    if (made.p) shown.push(await settle(made, n));
   }
   count(); controls(); $('debug').hidden = !debug; $('bringbox').hidden = $('bringnote').hidden = $('bring').disabled = false;
   $('bringnote').textContent = 'Your file stays on this device.' + (world.mint === 'reachable' ? ' To check the item, this world sends its mint at most a fingerprint of the file.' : '');
@@ -188,14 +285,20 @@ $('vr').addEventListener('click', async () => {
   try {
     const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
     renderer.xr.setReferenceSpaceType('local-floor');
-    s.addEventListener('end', () => { setTimeout(() => { fit(); camera.position.copy(view.pos); look.copy(view.look); camera.lookAt(look); }); $('vr').textContent = 'Enter VR'; });
     await renderer.xr.setSession(s); $('vr').textContent = 'Exit VR';
   } catch { count('VR couldn’t start. Check your headset, then try again.'); }
 });
+renderer.xr.addEventListener('sessionend', () => setTimeout(() => {      // however VR ended: back to the flat view, with its own lens and no tilt
+  camera.fov = FOV; camera.zoom = 1; camera.up.set(0, 1, 0); fit(); camera.position.copy(view.pos); look.copy(view.look); camera.lookAt(look); $('vr').textContent = 'Enter VR';
+}));
 // For scripts/pages-check.mjs: what the page did, and ways to inspect and bring a file without a mouse.
 const sprites = () => { let n = 0; scene.traverse((o) => { if (o.isSprite) n++; }); return n; };
 // admitBytes: the same decision for a file that is not in this world (pages-check's security case). Nothing is drawn.
 const admitBytes = async (b64) => { const d = await world.admit(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); const p = present(d); return { decision: d.decision, render: p ? p.render : null }; };
 if (world) window.kitPages = { mint: world.mint, logKey: world.logKey, world: world.config.name, debug, results, vr: vrOk, sprites, inspect, toggleMore,
-  shownNames: () => shown.map((s) => s.name), admitBytes, bringInput: 'bring', brought: () => bringing };
+  shownNames: () => shown.map((s) => s.name), admitBytes,
+  // Every item in use, measured now: its point against its target, and whether the item itself has slipped there.
+  uses: () => shown.filter((s) => s.use).map((s) => { const { off, z, y, slip } = measure(s.use); return { name: s.name, point: s.use.pointName, at: s.use.at, off, z, y, slip }; }),
+  fire, darts: () => darts.map((k) => ({ flying: k.flying, hit: k.hit, at: k.obj.position.toArray() })), bellAngle: () => yard.bell.angle,
+  bringInput: 'bring', brought: () => bringing };
 </script></body></html>

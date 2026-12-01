@@ -8,6 +8,6 @@
  "undeclared": "refuse",
  "unverified": "placeholder",
  "size": { "min": 0.01, "max": 1 },
- "effects": { "fire": "none", "use": "none" },
+ "effects": { "fire": "foam-dart", "use": "none" },
  "rulebooks": []
 }
