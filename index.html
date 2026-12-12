@@ -1,21 +1,23 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="light dark"><meta name="theme-color" content="#d7e4e2">
+<meta name="color-scheme" content="dark"><meta name="theme-color" content="#000000">
 <title>Kepta world</title><link rel="icon" href="data:,">
 <style>
- :root{--line:light-dark(#767b80,#858b91);--note:light-dark(#4d5358,#b3b9bf);--hover:light-dark(#e9edf1,#272d33);--blue:#2d5d8a;--blue-hover:#244c71;--focus:light-dark(#1f5f9c,#9cc3e6)}
- body{margin:0;font:16px/1.45 system-ui,sans-serif;background:Canvas;color:CanvasText;-webkit-tap-highlight-color:transparent}
- ::selection{background:var(--blue);color:#fff}
- canvas{display:block;width:100%;height:62vh;height:62dvh;min-height:260px;background:#d7e4e2;touch-action:manipulation;cursor:pointer}
- main{max-width:60rem;padding:16px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
- h1{font-size:18px;line-height:1.3;margin:0 0 4px;text-wrap:balance} h1,p,#debug{overflow-wrap:anywhere}
- p{margin:0;max-width:65ch} .row{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 8px} .note{font-size:14px;color:var(--note)}
- button,.file{font:inherit;box-sizing:border-box;display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:transparent;color:CanvasText;cursor:pointer;touch-action:manipulation}
- button:hover,.file:hover{background:var(--hover)} button:active,.file:active{border-color:CanvasText}
- #vr,#fire{background:var(--blue);border-color:var(--blue);color:#fff} #vr:hover,#fire:hover{background:var(--blue-hover)}
- button:focus-visible,.file:focus-within{outline:2px solid var(--focus);outline-offset:2px} [hidden]{display:none!important}
+ /* The Kepta site's look: every var() below comes from tokens.js (applyTokens), the pocket's shared token file. Only
+    the page's first paint uses the two fallbacks, so it never flashes white. */
+ body{margin:0;font:16px/1.5 var(--sans,system-ui,sans-serif);background:var(--bg,#000);color:var(--body,#b6c0bb);-webkit-tap-highlight-color:transparent}
+ ::selection{background:var(--mint);color:var(--mint-ink)}
+ canvas{display:block;width:100%;height:62vh;height:62dvh;min-height:260px;background:#d7e4e2;border-bottom:1px solid var(--line);touch-action:manipulation;cursor:pointer}
+ main{max-width:60rem;padding:20px max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+ h1{font-size:18px;font-weight:600;line-height:1.3;margin:0 0 4px;color:var(--text);text-wrap:balance} h1,p,#debug{overflow-wrap:anywhere}
+ p{margin:0;max-width:65ch} .row{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 10px} .note{font-size:14px;color:var(--muted)}
+ button,.file{font:inherit;font-weight:500;box-sizing:border-box;display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border:1px solid var(--line-2);border-radius:var(--r-btn);background:var(--panel);color:var(--text);cursor:pointer;touch-action:manipulation;transition:background-color .2s var(--ease),border-color .2s var(--ease)}
+ button:hover,.file:hover{background:var(--panel-2);border-color:var(--muted)} button:active,.file:active{border-color:var(--text)}
+ #vr,#fire{background:var(--mint);border-color:var(--mint);color:var(--mint-ink)} #vr:hover,#fire:hover{background:var(--mint-hover);border-color:var(--mint-hover)}
+ button:focus-visible,.file:focus-within{outline:2px solid var(--mint);outline-offset:2px} [hidden]{display:none!important}
  .file{position:relative} .file input,.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
- #debug{font-size:14px;padding-left:24px} #debug li{margin:0 0 8px} #debug pre{white-space:pre-wrap;margin:4px 0}
+ #debug{font-size:14px;padding-left:24px;color:var(--body)} #debug li{margin:0 0 8px} #debug pre{white-space:pre-wrap;margin:4px 0;font-family:var(--data)}
+ @media (prefers-reduced-motion:reduce){button,.file{transition:none}}
 </style></head><body>
 <canvas id="view" role="img" aria-label="A courtyard with a figure, a bell and this world’s items. Use “Inspect next item” below, or tap or click an item, to see its badge."></canvas>
 <main><h1 id="name" translate="no">Kepta world</h1><p id="status" role="status">Loading…</p>
@@ -37,8 +39,10 @@
 // its muzzle, wears the wearable by its attach point and carries the prop by its handle; one keepsake is on display. Each
 // is found by its KIND and its POINTS, never by its file name. A stand-in has no points, so it is never held or worn: it
 // is set down nearby at its declared size, and whatever needs the real item is off. All the rest is in scenery.js.
-import { THREE, GLTFLoader, LIMITS, loadWorld, parse, validate, present, badge, debugOn, diagnose, standInMesh, badgeSprite, requestAdapt, resizeWithin } from './kit.js';
+import { THREE, GLTFLoader, LIMITS, loadWorld, parse, validate, present, badge, debugOn, diagnose, badgeSprite, requestAdapt, resizeWithin } from './kit.js';
 import { buildScenery } from './scenery.js';
+import { TOKENS, applyTokens } from './tokens.js';                 // the Kepta site's look, shared with the pocket
+applyTokens();
 const $ = (id) => document.getElementById(id), still = matchMedia('(prefers-reduced-motion: reduce)');
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true }); renderer.xr.enabled = true; renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.NeutralToneMapping; // keeps the items' own colours
@@ -66,7 +70,7 @@ renderer.setAnimationLoop((t) => {
 });
 
 // This world's badge style: style tokens only. The words and the state come from the loader, never from the world.
-const BADGE_STYLE = { font: 'system-ui, sans-serif', fg: '#1b1b1b', bg: '#f6f4ef', accent: '#2d5d8a', size: 0.4 };
+const BADGE_STYLE = { font: TOKENS.sans, fg: TOKENS.text, bg: TOKENS.panel, accent: TOKENS.mint, size: 0.4 };
 const shown = [], results = [], darts = []; let world = null, debug = false, listed = 0, brought = null, picks = 0;
 const dispose = (root) => root.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat().filter(Boolean)) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose(); } });
 const count = (extra = '') => { const here = shown.length, gone = listed - shown.filter((s) => !s.mine).length; $('status').textContent = `${here} ${here === 1 ? 'item is' : 'items are'} here${gone > 0 ? `, ${gone} not shown` : ''}.${extra ? ' ' + extra : ''}`; };
@@ -83,8 +87,18 @@ async function consider(bytes, name) {
     gltf = await new GLTFLoader().parseAsync(parse(bytes).asset.slice().buffer, '');
     obj = gltf.scene; const s = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
     scale = p.size / (Math.max(s.x, s.y, s.z) || 1); obj.scale.setScalar(scale);
-  } else obj = standInMesh(THREE, p);                                   // unverified or placeholder: this world's stand-in
+  } else obj = quietStandIn(p);                                        // unverified or placeholder: this world's stand-in
   return { d, p, result, obj, gltf, scale };
+}
+
+/** This world's stand-in: the item's declared size, as present() gives it, but quiet: a faint glass box with soft edges
+ *  instead of the kit's solid grey one (standInMesh), so it says "something this big is not confirmed" without
+ *  drawing the eye. Only the box can be clicked: three.js lines would catch clicks a metre away. */
+function quietStandIn(p) {
+  const g = new THREE.Group(), box = new THREE.BoxGeometry(p.size, p.size, p.size); g.name = 'stand-in';
+  g.add(new THREE.Mesh(box, new THREE.MeshLambertMaterial({ color: 0xe4e9e6, transparent: true, opacity: 0.3, depthWrite: false })));
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: 0x84918c, transparent: true, opacity: 0.75 }));
+  edges.raycast = () => {}; g.add(edges); return g;
 }
 
 // ---- points (README, "Use, don't exhibit"): the same three functions ----
