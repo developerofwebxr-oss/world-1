@@ -297,8 +297,10 @@ renderer.xr.addEventListener('sessionend', () => setTimeout(() => {      // howe
 }));
 // For scripts/pages-check.mjs: what the page did, and ways to inspect and bring a file without a mouse.
 const sprites = () => { let n = 0; scene.traverse((o) => { if (o.isSprite) n++; }); return n; };
-// admitBytes: the same decision for a file that is not in this world (pages-check's security case). Nothing is drawn.
-const admitBytes = async (b64) => { const d = await world.admit(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); const p = present(d); return { decision: d.decision, render: p ? p.render : null }; };
+// admitBytes: the same decision for a file that is not in this world (pages-check's security case), with the badge it
+// would get and, for an item an upgrade replaced, what the mint names as its replacement. Nothing is drawn.
+const admitBytes = async (b64) => { const d = await world.admit(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); const p = present(d), card = badge(d, BADGE_STYLE);
+  return { decision: d.decision, render: p ? p.render : null, badge: card ? { state: card.state, lines: [...card.lines], more: [...card.more] } : null, history: !!d.history, replacedBy: !!d.replacedBy }; };
 if (world) window.kitPages = { mint: world.mint, logKey: world.logKey, world: world.config.name, debug, results, vr: vrOk, sprites, inspect, toggleMore,
   shownNames: () => shown.map((s) => s.name), admitBytes,
   // Every item in use, measured now: its point against its target, and whether the item itself has slipped there.
