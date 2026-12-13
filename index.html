@@ -39,7 +39,7 @@
 // its muzzle, wears the wearable by its attach point and carries the prop by its handle; one keepsake is on display. Each
 // is found by its KIND and its POINTS, never by its file name. A stand-in has no points, so it is never held or worn: it
 // is set down nearby at its declared size, and whatever needs the real item is off. All the rest is in scenery.js.
-import { THREE, GLTFLoader, LIMITS, loadWorld, parse, validate, present, badge, debugOn, diagnose, badgeSprite, requestAdapt, resizeWithin } from './kit.js';
+import { THREE, GLTFLoader, LIMITS, loadWorld, parse, validate, present, badge, debugOn, diagnose, badgeSprite, standInMesh, requestAdapt, resizeWithin } from './kit.js';
 import { buildScenery } from './scenery.js';
 import { TOKENS, applyTokens } from './tokens.js';                 // the Kepta site's look, shared with the pocket
 applyTokens();
@@ -87,18 +87,8 @@ async function consider(bytes, name) {
     gltf = await new GLTFLoader().parseAsync(parse(bytes).asset.slice().buffer, '');
     obj = gltf.scene; const s = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
     scale = p.size / (Math.max(s.x, s.y, s.z) || 1); obj.scale.setScalar(scale);
-  } else obj = quietStandIn(p);                                        // unverified or placeholder: this world's stand-in
+  } else obj = standInMesh(THREE, p);                                  // unverified or placeholder: the kit's stand-in (a faint glass box)
   return { d, p, result, obj, gltf, scale };
-}
-
-/** This world's stand-in: the item's declared size, as present() gives it, but quiet: a faint glass box with soft edges
- *  instead of the kit's solid grey one (standInMesh), so it says "something this big is not confirmed" without
- *  drawing the eye. Only the box can be clicked: three.js lines would catch clicks a metre away. */
-function quietStandIn(p) {
-  const g = new THREE.Group(), box = new THREE.BoxGeometry(p.size, p.size, p.size); g.name = 'stand-in';
-  g.add(new THREE.Mesh(box, new THREE.MeshLambertMaterial({ color: 0xe4e9e6, transparent: true, opacity: 0.3, depthWrite: false })));
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: 0x84918c, transparent: true, opacity: 0.75 }));
-  edges.raycast = () => {}; g.add(edges); return g;
 }
 
 // ---- points (README, "Use, don't exhibit"): the same three functions ----
